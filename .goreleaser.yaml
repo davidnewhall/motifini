@@ -73,7 +73,7 @@ homebrew_casks:
     repository:
       owner: golift
       name: homebrew-mugs
-      branch: master
+      branch: main
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     commit_author:
       name: goreleaserbot
@@ -87,20 +87,27 @@ homebrew_casks:
       template: "https://github.com/davidnewhall/motifini/releases/download/{{ .Tag }}/{{ .ArtifactName }}"
       verified: github.com/davidnewhall/motifini
     # Do not set `service:` — cask `service` is ~/Library/Services (Automator), not LaunchAgents.
-    # Install a LaunchAgent in postflight; manage with launchctl (brew services is formula-only).
+    # Install a LaunchAgent in postflight; manage with motifini --start/--stop/--restart.
     hooks:
       post:
         install: |
           conf_dir = HOMEBREW_PREFIX/"etc"
           conf_dir.mkpath
-          FileUtils.cp "#{staged_path}/examples/motifini.conf.example", conf_dir/"motifini.conf.example"
-          FileUtils.cp "#{staged_path}/examples/motifini.conf.example", conf_dir/"motifini.conf" unless (conf_dir/"motifini.conf").exist?
+          conf = conf_dir/"motifini.conf"
+          example_conf = conf_dir/"motifini.conf.example"
+          staged_example = "#{staged_path}/examples/motifini.conf.example"
+          # First install copies the example and leaves the agent unloaded.
+          # Restart on upgrade only when the user already customized that config.
+          # Compare against the on-disk example before refreshing it.
+          had_conf = conf.exist?
+          unedited = had_conf && example_conf.exist? && conf.read == example_conf.read
+          FileUtils.cp staged_example, example_conf
+          FileUtils.cp staged_example, conf unless had_conf
           (HOMEBREW_PREFIX/"var/log").mkpath
           label = "io.golift.motifini"
           agent = Pathname.new(Dir.home)/"Library/LaunchAgents/#{label}.plist"
           agent.dirname.mkpath
           binary = HOMEBREW_PREFIX/"bin/motifini"
-          conf = conf_dir/"motifini.conf"
           log = HOMEBREW_PREFIX/"var/log/motifini.log"
           agent.write <<~XML
             <?xml version="1.0" encoding="UTF-8"?>
@@ -122,16 +129,39 @@ homebrew_casks:
             </dict>
             </plist>
           XML
+          if had_conf && !unedited
+            uid = Process.uid
+            target = "gui/#{uid}/#{label}"
+            system_command "/bin/launchctl",
+                           args: ["bootout", target],
+                           must_succeed: false,
+                           print_stderr: false
+            20.times do
+              loaded = system_command "/bin/launchctl",
+                                      args: ["print", target],
+                                      must_succeed: false,
+                                      print_stdout: false,
+                                      print_stderr: false
+              break unless loaded.success?
+              sleep 0.1
+            end
+            system_command "/bin/launchctl",
+                           args: ["bootstrap", "gui/#{uid}", agent.to_s]
+          end
         uninstall: |
           label = "io.golift.motifini"
           agent = Pathname.new(Dir.home)/"Library/LaunchAgents/#{label}.plist"
-          system "/bin/launchctl", "bootout", "gui/#{Process.uid}/#{label}"
+          system_command "/bin/launchctl",
+                         args: ["bootout", "gui/#{Process.uid}/#{label}"],
+                         must_succeed: false,
+                         print_stderr: false
           agent.delete if agent.exist?
     caveats: |
-      Edit #{HOMEBREW_PREFIX}/etc/motifini.conf then:
-        launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.golift.motifini.plist
-      Restart: launchctl kickstart -k gui/$(id -u)/io.golift.motifini
-      Stop:    launchctl bootout gui/$(id -u)/io.golift.motifini
+      First install: edit #{HOMEBREW_PREFIX}/etc/motifini.conf then:
+        motifini --start
+      Upgrades restart the LaunchAgent when that config has been edited.
+      Restart: motifini --restart
+      Stop:    motifini --stop
       (brew services does not manage casks.)
 
 changelog:

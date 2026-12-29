@@ -5,6 +5,7 @@ linters:
   default: all
   disable:
     - exhaustruct
+    - exhaustruct_v5
     - depguard
     - wsl
     - wsl_v5
