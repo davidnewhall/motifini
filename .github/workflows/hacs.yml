@@ -1,35 +1,49 @@
 name: hacs-component
 # The Home Assistant custom component in custom_components/ is Python, so it is
 # invisible to the Go workflow in codetests.yml.
+#
+# This workflow always starts on pull requests and pushes to main. Path
+# filtering happens in the changes job so pytest, validate-hacs, and
+# validate-hassfest can skip without leaving a required check pending.
+# Require the hacs-required job in branch protection. It succeeds when those
+# jobs succeed or skip, and fails when any of them fail.
 on:
   pull_request:
     branches:
     - main
-    paths:
-    - custom_components/**
-    - tests/**
-    - hacs.json
-    - pytest.ini
-    - requirements_test.txt
-    - .github/workflows/hacs.yml
   push:
     branches:
     - main
-    paths:
-    - custom_components/**
-    - tests/**
-    - hacs.json
-    - pytest.ini
-    - requirements_test.txt
-    - .github/workflows/hacs.yml
 permissions:
   contents: read
+  pull-requests: read
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      hacs: ${{ steps.filter.outputs.hacs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            hacs:
+            - 'custom_components/**'
+            - 'tests/**'
+            - 'hacs.json'
+            - 'pytest.ini'
+            - 'requirements_test.txt'
+            - '.github/workflows/hacs.yml'
   pytest:
+    needs: changes
+    if: needs.changes.outputs.hacs == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
           cache: pip
@@ -45,16 +59,57 @@ jobs:
           ruff check custom_components tests
           ruff format --check custom_components tests
   validate-hacs:
+    needs: changes
+    if: needs.changes.outputs.hacs == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: hacs-validation
-        uses: hacs/action@22.5.0
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration
   validate-hassfest:
+    needs: changes
+    if: needs.changes.outputs.hacs == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: hassfest-validation
-        uses: home-assistant/actions/hassfest@master
+        uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
+  hacs-required:
+    if: always()
+    needs:
+    - changes
+    - pytest
+    - validate-hacs
+    - validate-hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - name: collect
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          PYTEST: ${{ needs.pytest.result }}
+          HACS: ${{ needs.validate-hacs.result }}
+          HASSFEST: ${{ needs.validate-hassfest.result }}
+        run: |
+          set -euo pipefail
+          echo "changes=${CHANGES}"
+          echo "pytest=${PYTEST}"
+          echo "validate-hacs=${HACS}"
+          echo "validate-hassfest=${HASSFEST}"
+          if [ "${CHANGES}" != "success" ]; then
+            echo "changes job did not succeed"
+            exit 1
+          fi
+          for name_result in "pytest:${PYTEST}" "validate-hacs:${HACS}" "validate-hassfest:${HASSFEST}"; do
+            name="${name_result%%:*}"
+            result="${name_result#*:}"
+            case "${result}" in
+              success|skipped)
+                ;;
+              *)
+                echo "${name} finished with ${result}"
+                exit 1
+                ;;
+            esac
+          done
