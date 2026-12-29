@@ -12,7 +12,7 @@ require (
 	golift.io/cnfgfile v0.1.0
 	golift.io/rotatorr v0.1.0
 	golift.io/securityspy/v2 v2.2.1
-	golift.io/subscribe v0.0.0-20260810000412-d88353a7f062
+	golift.io/subscribe v0.1.0
 	golift.io/version v0.0.2
 )
 
