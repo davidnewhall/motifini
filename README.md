@@ -13,10 +13,10 @@ macOS (Homebrew tap):
 ```bash
 brew install --cask golift/mugs/motifini
 # edit $(brew --prefix)/etc/motifini.conf, then:
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.golift.motifini.plist
+motifini --start
 ```
 
-The cask installs a LaunchAgent plist. First install leaves it unloaded until you edit the config and `--start`. Later `brew upgrade --cask` restarts it automatically when `motifini.conf` already exists. Control it with:
+The cask installs a LaunchAgent plist. First install leaves it unloaded until you edit the config and `--start`. Later `brew upgrade --cask` restarts it automatically when `motifini.conf` has been edited. Control it with:
 
 ```bash
 motifini --start    # load at login / start now
