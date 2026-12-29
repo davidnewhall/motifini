@@ -1,7 +1,7 @@
 # Dev/test-only dependencies for the custom component.
 # The integration itself pulls nothing beyond Home Assistant, so there is no
 # requirements.txt to mirror: manifest.json declares no requirements.
-pytest-homeassistant-custom-component==0.13.351
+pytest-homeassistant-custom-component==0.13.375
 ruff==0.16.1
 # habluetooth 10 dropped util.recover_adapter, which this test plugin still patches.
 habluetooth<10
