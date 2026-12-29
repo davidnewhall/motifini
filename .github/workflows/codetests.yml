@@ -37,7 +37,7 @@ jobs:
           go-version: stable
       - uses: actions/checkout@v7
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16
   # Runs golangci-lint on linux against linux and windows.
@@ -55,6 +55,6 @@ jobs:
           go-version: stable
       - uses: actions/checkout@v7
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16
